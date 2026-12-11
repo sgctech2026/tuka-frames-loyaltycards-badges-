@@ -240,6 +240,11 @@
   .rw-card.full .rw-slot:last-child { animation: rwGlow 1.6s ease-in-out infinite; cursor: pointer; }
   @keyframes rwGlow { 50% { box-shadow: 0 0 0 3px rgba(255, 210, 31, .55), 0 0 18px rgba(255, 196, 26, .7); } }
   .rw-slot.rv-src img { visibility: hidden; }
+  .rw-slot { cursor: pointer; }
+  .rw-slot.next { border-color: #f5c542; animation: rwNext 1.2s ease-in-out infinite; }
+  .rw-slot.next .rw-lock { animation: rwNextLock 1.2s ease-in-out infinite; }
+  @keyframes rwNext { 50% { box-shadow: 0 0 0 3px rgba(255, 210, 31, .45), 0 0 16px rgba(255, 196, 26, .55); transform: scale(1.05); } }
+  @keyframes rwNextLock { 50% { transform: translate(-50%, -50%) rotate(-12deg) scale(1.12); } }
   .rw-btn[hidden] { display: none; }
   .rw-levels { display: flex; gap: 5px; overflow-x: auto; scrollbar-width: none; margin-top: 6px; }
   .rw-lv { flex: none; font-family: inherit; cursor: pointer; font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 99px; background: #2c2b28; color: var(--dim); border: 1px solid #383632; white-space: nowrap; }
@@ -680,8 +685,8 @@
         <option value="rewards">Rewards</option>
       </select>
     </label>
-    <label>Bottles na na-deliver: <span id="rwBottlesOut">10</span> of 10
-      <input type="range" id="rwBottles" min="0" max="10" value="10">
+    <label>Bottles na na-deliver: <span id="rwBottlesOut">0</span> of 10 <small style="font-weight:400">(o i-tap ang kumikislap na stamp sa phone)</small>
+      <input type="range" id="rwBottles" min="0" max="10" value="0">
     </label>
     <label>Streak (araw): <span id="skDaysOut">800</span>
       <input type="range" id="skRange" min="0" max="800" value="800">
@@ -1795,6 +1800,7 @@ ${f.html}
     const n = +bottles.value;
     rwCard.querySelectorAll('.rw-slot').forEach((s, i) => {
       s.classList.toggle('on', i < n);
+      s.classList.toggle('next', i === n);   // the next stamp to open pulses: tap it to deliver a bottle
       if (shownBottles !== null && i >= shownBottles && i < n)   // a new stamp lands with a thump
         s.animate([{ transform: 'scale(1.5) rotate(-8deg)' }, { transform: 'scale(.9)' }, { transform: 'scale(1)' }], { duration: 380, easing: 'ease-out', delay: (i - shownBottles) * 70, fill: 'backwards' });
     });
@@ -2049,7 +2055,10 @@ ${f.html}
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !rv.hidden) closeReveal(false); });
   const openCardBtn = document.getElementById('rwOpenCard');
   openCardBtn.addEventListener('click', playReveal);
-  rwCard.children[9].addEventListener('click', () => { if (+bottles.value === 10) playReveal(); });
+  rwCard.children[9].addEventListener('click', () => {
+    if (+bottles.value < 10) { bottles.value = 10; renderBottles(); lastBottles = 10; }   // tapping the last closed stamp delivers bottle 10
+    playReveal();
+  });
   // ----- stamps 1-9: each new stamp gets its own short moment. The bird from the stamp before it comes to the
   // centre, shakes, and turns into the new one with a flash, then drops back into its tile.
   const st = document.createElement('div');
@@ -2138,7 +2147,10 @@ ${f.html}
   st.addEventListener('click', () => endStamp(true));
   [...rwCard.children].slice(0, 9).forEach((slot, i) => {   // tapping a collected stamp plays its moment again
     slot.style.cursor = 'pointer';
-    slot.addEventListener('click', () => { if (i < +bottles.value) playStamp(i + 1); });
+    slot.addEventListener('click', () => {
+      if (i >= +bottles.value) { bottles.value = i + 1; renderBottles(); lastBottles = i + 1; }   // a closed stamp: this bottle was just delivered
+      playStamp(i + 1);
+    });
   });
   let lastBottles = +bottles.value;
   bottles.addEventListener('change', () => {   // a new stamp plays its moment; reaching 10 opens the loyalty card
