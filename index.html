@@ -302,6 +302,9 @@
   .st-dots i.on { background: #ffd21f; box-shadow: 0 0 6px rgba(255, 210, 31, .7); }
   .st-dots i.new { animation: stDot .5s .25s cubic-bezier(.2, 1.6, .4, 1) backwards; }
   @keyframes stDot { from { scale: 0; } }
+  .st.view.burst .st-rays { opacity: .4; scale: .7; }   /* looking at a stamp you already have: calmer */
+  .st-hint { display: none; margin-top: 8px; font-size: 11px; color: #a9a496; }
+  .st.view .st-hint { display: block; }
   .rv.done .lc { animation: lcFloat 3.2s ease-in-out infinite; }
   @keyframes lcFloat { 50% { translate: 0 -7px; } }
   /* level themes: each level has its own card colours, set as variables the card artwork reads; Sweater (5) also gets a moving shine */
@@ -2063,7 +2066,7 @@ ${f.html}
   // centre, shakes, and turns into the new one with a flash, then drops back into its tile.
   const st = document.createElement('div');
   st.className = 'st'; st.hidden = true;
-  st.innerHTML = '<div class="st-bg"></div><div class="rv-rays st-rays"></div><img class="rv-fly st-img" alt=""><div class="st-cap"><em></em><b></b><span></span><div class="st-dots"></div></div>';
+  st.innerHTML = '<div class="st-bg"></div><div class="rv-rays st-rays"></div><img class="rv-fly st-img" alt=""><div class="st-cap"><em></em><b></b><span></span><div class="st-dots"></div><small class="st-hint">I-tap para isara</small></div>';
   phone.appendChild(st);
   const stImg = st.querySelector('.st-img');
   let stTimers = [], stSlot = null;
@@ -2088,7 +2091,8 @@ ${f.html}
     }
     stSlot = null;
   }
-  function playStamp(n) {
+  const STAMP_NAME = ['Itlog', 'Bitak na Itlog', 'Sumisilip na Sisiw', 'Bagong Pisa', 'Sisiw', 'Lumalaking Sisiw', 'Batang Manok', 'Batang Tandang', 'Halos Tandang na'];
+  function playStamp(n, view) {   // view = looking again at a stamp already collected
     endStamp(false);
     const slot = rwCard.children[n - 1], src = slot && slot.querySelector('img');
     if (!src || n < 1 || n > 9 || !rv.hidden) return;
@@ -2107,6 +2111,19 @@ ${f.html}
     Object.assign(stImg.style, px(from));
     st.hidden = false; st.className = 'st';
     requestAnimationFrame(() => st.classList.add('show'));
+    if (view) {   // no celebration: the stamp just comes forward with its name and where the card stands now
+      const have = +bottles.value, need = 10 - have;
+      st.querySelector('.st-cap em').textContent = `Stamp ${n} of 10`;
+      st.querySelector('.st-cap b').textContent = STAMP_NAME[n - 1];
+      st.querySelector('.st-cap span').textContent = need > 1 ? `${need} na bote pa para sa LIBRENG Iron Beak` : need === 1 ? '1 bote na lang para sa LIBRENG Iron Beak' : 'Kumpleto na ang card mo!';
+      st.querySelector('.st-dots').innerHTML = Array.from({ length: 10 }, (_, i) => `<i class="${i < have ? 'on' : ''}"></i>`).join('');
+      stImg.src = stampSrc(n); stImg.style.filter = '';
+      Object.assign(stImg.style, px(calm ? mid : from));
+      st.hidden = false; st.className = 'st view';
+      requestAnimationFrame(() => st.classList.add('show', 'burst'));
+      if (!calm) stImg.animate([{ ...px(from) }, { ...px(mid) }], { duration: 380, easing: 'cubic-bezier(.3,.8,.3,1)', fill: 'forwards' });
+      return;   // stays until tapped
+    }
     if (calm) {   // reduced motion: no flying or shaking, just show the new stamp and its message
       Object.assign(stImg.style, px(mid)); stImg.src = stampSrc(n); stImg.style.filter = '';
       st.classList.add('burst'); stLater(2200, () => endStamp(true));
@@ -2144,12 +2161,13 @@ ${f.html}
     });
     stLater(3120, () => endStamp(true));
   }
-  st.addEventListener('click', () => endStamp(true));
+  st.addEventListener('click', () => endStamp(!st.classList.contains('view')));
   [...rwCard.children].slice(0, 9).forEach((slot, i) => {   // tapping a collected stamp plays its moment again
     slot.style.cursor = 'pointer';
     slot.addEventListener('click', () => {
-      if (i >= +bottles.value) { bottles.value = i + 1; renderBottles(); lastBottles = i + 1; }   // a closed stamp: this bottle was just delivered
-      playStamp(i + 1);
+      if (i < +bottles.value) return playStamp(i + 1, true);   // already open: just view it
+      bottles.value = i + 1; renderBottles(); lastBottles = i + 1;   // a closed stamp: this bottle was just delivered
+      playStamp(i + 1, false);
     });
   });
   let lastBottles = +bottles.value;
