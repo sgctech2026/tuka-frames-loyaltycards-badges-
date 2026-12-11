@@ -294,6 +294,7 @@
     opacity: 0; translate: 0 14px; transition: opacity .3s, translate .3s; pointer-events: none; }
   .st.burst .st-cap { opacity: 1; translate: 0 0; }
   .st.out .st-cap { opacity: 0; }
+  .rv-cap.on { opacity: 1; translate: 0 0; }
   .st-cap em { font-style: normal; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; background: #e08a00; color: #fff; border-radius: 99px; padding: 2px 10px; }
   .st-cap b { font-family: "Baloo 2", "Fredoka", system-ui, sans-serif; font-size: 23px; line-height: 1.1; color: #ffd21f; text-shadow: 0 2px 0 rgba(0, 0, 0, .35); }
   .st-cap span { font-size: 13px; color: #e9e5d8; }
@@ -1913,7 +1914,10 @@ ${f.html}
     return { left: r.left - o.left, top: r.top - o.top, width: r.width, height: r.height };
   };
   const px = b => ({ left: b.left + 'px', top: b.top + 'px', width: b.width + 'px', height: b.height + 'px' });
-  function playReveal() {
+  function playReveal(grow) {   // grow = stamp 10 was just opened: stamp 9's bird first turns into the rooster
+    grow = grow === true;
+    const B = grow ? 1500 : 950, S = grow ? 1200 : 0;   // when the burst happens, and how much later everything after it runs
+    rv.querySelectorAll('.rv-cap').forEach(c => c.remove());
     rvTimers.forEach(clearTimeout); rvTimers = [];
     const slot = rwCard.children[9], src = slot.querySelector('img');
     if (!src) return;
@@ -1923,7 +1927,7 @@ ${f.html}
     const from = boxOf(src);
     const W = rv.clientWidth, H = rv.clientHeight, big = Math.min(W * .64, 270);
     const mid = { left: (W - big) / 2, top: H * .4 - big / 2, width: big, height: big };
-    rvFly.src = src.src;
+    rvFly.src = grow ? stampSrc(9) : src.src;
     Object.assign(rvFly.style, px(from)); rvFly.hidden = false;
     slot.classList.add('rv-src');
     requestAnimationFrame(() => rv.classList.add('show'));
@@ -1932,25 +1936,38 @@ ${f.html}
       { ...px(mid), transform: 'rotate(-10deg)', offset: .75 },
       { ...px(mid), transform: 'rotate(0)' }
     ], { duration: 950, easing: 'cubic-bezier(.3,.8,.3,1)', fill: 'forwards' });
-    later(950, () => {
+    if (grow && !calm) later(950, () => rvFly.animate([{ rotate: '0deg' }, { rotate: '-9deg' }, { rotate: '9deg' }, { rotate: '-7deg' }, { rotate: '7deg' }, { rotate: '-3deg', scale: '1.06' }, { rotate: '0deg', scale: '.9' }],
+      { duration: 520, easing: 'ease-in-out' }));
+    later(B, () => {
       rv.classList.add('burst');
       flash(); ring(0); ring(160); shake(6, 320);
+      if (grow) {   // same moment as stamps 1-9, a bit bigger, with its own message
+        const W2 = rv.clientWidth, H2 = rv.clientHeight;
+        if (!calm) { firework(W2 / 2, H2 * .4, 0, '#ffd21f'); firework(W2 / 2, H2 * .4, 120, '#ffffff'); }
+        const cap = document.createElement('div');
+        cap.className = 'st-cap rv-cap';
+        cap.innerHTML = '<em>Bote 10, na-deliver na!</em><b>Tandang na siya!</b><span>Kumpleto na ang loyalty card mo</span><div class="st-dots">' + '<i class="on"></i>'.repeat(9) + '<i class="on new"></i></div>';
+        rv.appendChild(cap);
+        requestAnimationFrame(() => cap.classList.add('on'));
+        later(1050, () => cap.classList.remove('on'));
+        later(1400, () => cap.remove());
+      }
       rvFly.src = levelImg(curLevel);
       rvFly.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.12)' }, { transform: 'scale(1)' }], { duration: 450, easing: 'ease-in-out' });
     });
-    later(1500, () => {   // the card spins in
+    later(1500 + S, () => {   // the card spins in
       rv.classList.add('card');
       if (!calm) rv.querySelector('.lc-in').animate([{ transform: 'rotateY(-360deg) scale(.6)' }, { transform: 'rotateY(0) scale(1)' }], { duration: 650, easing: 'cubic-bezier(.2,.8,.3,1)' });
     });
-    later(2150, () => {   // the rooster lands on the card front
+    later(2150 + S, () => {   // the rooster lands on the card front
       const to = boxOf(rv.querySelector('.lcf-bird'));
       rvFly.getAnimations().forEach(a => a.cancel());
       rvFly.animate([px(mid), px(to)], { duration: 500, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'forwards' });
     });
-    later(2650, () => { rv.classList.add('landed'); rvFly.hidden = true; rvFly.getAnimations().forEach(a => a.cancel()); finale(); });
-    later(3500, () => rv.classList.add('done'));
-    later(4600, () => lc.classList.add('flip'));      // show the back once...
-    later(7100, () => lc.classList.remove('flip'));   // ...then back to the rooster
+    later(2650 + S, () => { rv.classList.add('landed'); rvFly.hidden = true; rvFly.getAnimations().forEach(a => a.cancel()); finale(); });
+    later(3500 + S, () => rv.classList.add('done'));
+    later(4600 + S, () => lc.classList.add('flip'));      // show the back once...
+    later(7100 + S, () => lc.classList.remove('flip'));   // ...then back to the rooster
   }
   // ----- effects. Each piece is a throw-away element that removes itself when its animation ends.
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;   // then only the simple confetti plays
@@ -2057,10 +2074,11 @@ ${f.html}
   rv.addEventListener('click', e => { const b = e.target.closest('[data-rv]'); if (b) closeReveal(b.dataset.rv === 'claim'); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !rv.hidden) closeReveal(false); });
   const openCardBtn = document.getElementById('rwOpenCard');
-  openCardBtn.addEventListener('click', playReveal);
+  openCardBtn.addEventListener('click', () => playReveal(false));
   rwCard.children[9].addEventListener('click', () => {
-    if (+bottles.value < 10) { bottles.value = 10; renderBottles(); lastBottles = 10; }   // tapping the last closed stamp delivers bottle 10
-    playReveal();
+    const fresh = +bottles.value < 10;
+    if (fresh) { bottles.value = 10; renderBottles(); lastBottles = 10; }   // tapping the last closed stamp delivers bottle 10
+    playReveal(fresh);
   });
   // ----- stamps 1-9: each new stamp gets its own short moment. The bird from the stamp before it comes to the
   // centre, shakes, and turns into the new one with a flash, then drops back into its tile.
@@ -2173,7 +2191,7 @@ ${f.html}
   let lastBottles = +bottles.value;
   bottles.addEventListener('change', () => {   // a new stamp plays its moment; reaching 10 opens the loyalty card
     const n = +bottles.value;
-    if (n === 10 && lastBottles < 10) { endStamp(false); showScreen('rewards'); playReveal(); }
+    if (n === 10 && lastBottles < 10) { endStamp(false); showScreen('rewards'); playReveal(true); }
     else if (n > lastBottles && n < 10) { showScreen('rewards'); playStamp(n); }
     else if (n < lastBottles) endStamp(false);
     lastBottles = n;
