@@ -278,6 +278,25 @@
   .rv-spark { z-index: 4; width: 5px; height: 5px; border-radius: 50%; box-shadow: 0 0 8px 2px currentColor; background: currentColor; }
   .rv-star { z-index: 4; color: #fff6c0; font-size: 20px; line-height: 1; text-shadow: 0 0 10px #ffd21f, 0 0 2px #fff; }
   .rv-coin { z-index: 4; width: 16px; height: 16px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff2a0, #f7b90d 60%, #b97a00); box-shadow: inset 0 0 0 2px #ffe98a; }
+  /* stamps 1-9: a short "your bird grew" moment each time a new stamp is earned */
+  .st { position: absolute; inset: 0; z-index: 49; overflow: hidden; cursor: pointer; }
+  .st[hidden] { display: none; }
+  .st-bg { position: absolute; inset: 0; background: radial-gradient(circle at 50% 40%, rgba(255, 196, 26, .30), rgba(14, 11, 4, .95) 46%); opacity: 0; transition: opacity .3s; }
+  .st.show .st-bg { opacity: 1; }
+  .st.burst .st-rays { opacity: 1; scale: .8; }
+  .st.out .st-rays, .st.out .st-bg { opacity: 0; }
+  .st-cap { position: absolute; left: 14px; right: 14px; top: 62%; z-index: 6; display: grid; gap: 2px; justify-items: center; text-align: center; color: #fff;
+    opacity: 0; translate: 0 14px; transition: opacity .3s, translate .3s; pointer-events: none; }
+  .st.burst .st-cap { opacity: 1; translate: 0 0; }
+  .st.out .st-cap { opacity: 0; }
+  .st-cap em { font-style: normal; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; background: #e08a00; color: #fff; border-radius: 99px; padding: 2px 10px; }
+  .st-cap b { font-family: "Baloo 2", "Fredoka", system-ui, sans-serif; font-size: 23px; line-height: 1.1; color: #ffd21f; text-shadow: 0 2px 0 rgba(0, 0, 0, .35); }
+  .st-cap span { font-size: 13px; color: #e9e5d8; }
+  .st-dots { display: flex; gap: 5px; margin-top: 8px; }
+  .st-dots i { width: 9px; height: 9px; border-radius: 50%; background: #4a4741; }
+  .st-dots i.on { background: #ffd21f; box-shadow: 0 0 6px rgba(255, 210, 31, .7); }
+  .st-dots i.new { animation: stDot .5s .25s cubic-bezier(.2, 1.6, .4, 1) backwards; }
+  @keyframes stDot { from { scale: 0; } }
   .rv.done .lc { animation: lcFloat 3.2s ease-in-out infinite; }
   @keyframes lcFloat { 50% { translate: 0 -7px; } }
   /* level themes: each level has its own card colours, set as variables the card artwork reads; Sweater (5) also gets a moving shine */
@@ -2031,10 +2050,102 @@ ${f.html}
   const openCardBtn = document.getElementById('rwOpenCard');
   openCardBtn.addEventListener('click', playReveal);
   rwCard.children[9].addEventListener('click', () => { if (+bottles.value === 10) playReveal(); });
+  // ----- stamps 1-9: each new stamp gets its own short moment. The bird from the stamp before it comes to the
+  // centre, shakes, and turns into the new one with a flash, then drops back into its tile.
+  const st = document.createElement('div');
+  st.className = 'st'; st.hidden = true;
+  st.innerHTML = '<div class="st-bg"></div><div class="rv-rays st-rays"></div><img class="rv-fly st-img" alt=""><div class="st-cap"><em></em><b></b><span></span><div class="st-dots"></div></div>';
+  phone.appendChild(st);
+  const stImg = st.querySelector('.st-img');
+  let stTimers = [], stSlot = null;
+  const stLater = (ms, fn) => stTimers.push(setTimeout(fn, ms));
+  const stBox = el => { const r = el.getBoundingClientRect(), o = phone.getBoundingClientRect(); return { left: r.left - o.left, top: r.top - o.top, width: r.width, height: r.height }; };
+  const stFx = (cls, css, frames, opts) => {
+    const el = document.createElement('i');
+    el.className = 'rv-fx ' + cls; el.style.cssText = css;
+    st.appendChild(el);
+    el.animate(frames, opts).onfinish = () => el.remove();
+    return el;
+  };
+  const STAMP_MSG = ['Nabuksan mo ang unang stamp!', 'May bitak na ang itlog!', 'Sumisilip na ang sisiw!', 'Nakalabas na sa itlog!', 'Kalahati ka na!', 'Tumutubo na ang balahibo!', 'Lumalaki na siya!', 'Malapit nang maging tandang!', 'Isa na lang!'];
+  function endStamp(land) {
+    stTimers.forEach(clearTimeout); stTimers = [];
+    stImg.getAnimations().forEach(a => a.cancel());
+    st.hidden = true; st.className = 'st';
+    st.querySelectorAll('.rv-fx').forEach(e => e.remove());
+    if (stSlot) {
+      stSlot.classList.remove('rv-src');
+      if (land) stSlot.animate([{ transform: 'scale(1.35)', boxShadow: '0 0 0 4px rgba(255,210,31,.9), 0 0 26px rgba(255,196,26,.9)' }, { transform: 'scale(.92)' }, { transform: 'scale(1)', boxShadow: '0 0 0 0 rgba(255,210,31,0)' }], { duration: 520, easing: 'ease-out' });
+    }
+    stSlot = null;
+  }
+  function playStamp(n) {
+    endStamp(false);
+    const slot = rwCard.children[n - 1], src = slot && slot.querySelector('img');
+    if (!src || n < 1 || n > 9 || !rv.hidden) return;
+    const sc = rwScreen, sr = slot.getBoundingClientRect(), cr = sc.getBoundingClientRect();   // bring the tile into view first
+    if (sr.top < cr.top + 8 || sr.bottom > cr.bottom - 8) sc.scrollTop += sr.top - cr.top - cr.height * .3;
+    stSlot = slot; slot.classList.add('rv-src');
+    const W = phone.clientWidth, H = phone.clientHeight, big = Math.min(W * .56, 230);
+    const from = stBox(src), mid = { left: (W - big) / 2, top: H * .4 - big / 2, width: big, height: big };
+    const left = 10 - n;
+    st.querySelector('.st-cap em').textContent = n === 1 ? 'Salamat sa unang order mo!' : `Bote ${n}, na-deliver na!`;
+    st.querySelector('.st-cap b').textContent = STAMP_MSG[n - 1];
+    st.querySelector('.st-cap span').textContent = left > 1 ? `${left} na bote pa para sa LIBRENG Iron Beak` : '1 bote na lang para sa LIBRENG Iron Beak';
+    st.querySelector('.st-dots').innerHTML = Array.from({ length: 10 }, (_, i) => `<i class="${i < n ? 'on' : ''}${i === n - 1 ? ' new' : ''}"></i>`).join('');
+    stImg.src = n > 1 ? stampSrc(n - 1) : stampSrc(1);      // start as the stage before; stamp 1 starts as a dark egg
+    stImg.style.filter = n > 1 ? '' : 'brightness(0) invert(.35)';
+    Object.assign(stImg.style, px(from));
+    st.hidden = false; st.className = 'st';
+    requestAnimationFrame(() => st.classList.add('show'));
+    if (calm) {   // reduced motion: no flying or shaking, just show the new stamp and its message
+      Object.assign(stImg.style, px(mid)); stImg.src = stampSrc(n); stImg.style.filter = '';
+      st.classList.add('burst'); stLater(2200, () => endStamp(true));
+      return;
+    }
+    stImg.animate([{ ...px(from) }, { ...px(mid) }], { duration: 480, easing: 'cubic-bezier(.3,.8,.3,1)', fill: 'forwards' });
+    stLater(480, () => stImg.animate([{ rotate: '0deg' }, { rotate: '-9deg' }, { rotate: '9deg' }, { rotate: '-7deg' }, { rotate: '7deg' }, { rotate: '-3deg', scale: '1.06' }, { rotate: '0deg', scale: '.9' }],
+      { duration: 520, easing: 'ease-in-out' }));
+    stLater(1000, () => {   // the change
+      st.classList.add('burst');
+      stImg.src = stampSrc(n); stImg.style.filter = '';
+      stImg.animate([{ scale: '.55' }, { scale: '1.22' }, { scale: '.96' }, { scale: '1' }], { duration: 520, easing: 'ease-out' });
+      stFx('rv-flash', '', [{ opacity: 0 }, { opacity: .9, offset: .2 }, { opacity: 0 }], { duration: 460, easing: 'ease-out' });
+      for (const d of [0, 140])
+        stFx('rv-ring', `left:${W / 2 - 40}px;top:${H * .4 - 40}px;width:80px;height:80px`, [{ transform: 'scale(.2)', opacity: 1 }, { transform: 'scale(5.5)', opacity: 0 }], { duration: 800, delay: d, easing: 'cubic-bezier(.1,.7,.3,1)' });
+      const cols = ['#ffd21f', '#ffffff', '#ff9d00', '#ffe98a'], cnt = 14 + n * 2;   // later stamps burst a little bigger
+      for (let i = 0; i < cnt; i++) {
+        const ang = i / cnt * Math.PI * 2 + Math.random() * .3, far = big * .55 + Math.random() * (40 + n * 5);
+        stFx('rv-spark', `left:${W / 2}px;top:${H * .4}px;color:${cols[i % cols.length]}`, [
+          { transform: 'translate(0,0) scale(1.4)', opacity: 1 },
+          { transform: `translate(${Math.cos(ang) * far}px,${Math.sin(ang) * far}px) scale(1)`, opacity: 1, offset: .6 },
+          { transform: `translate(${Math.cos(ang) * far * 1.15}px,${Math.sin(ang) * far * 1.15 + 22}px) scale(0)`, opacity: 0 }
+        ], { duration: 850, easing: 'cubic-bezier(.1,.8,.3,1)' });
+      }
+      for (let i = 0; i < 7; i++)
+        stFx('rv-star', `left:${W * (.12 + Math.random() * .72)}px;top:${H * (.16 + Math.random() * .42)}px`,
+          [{ transform: 'scale(0) rotate(0)', opacity: 0 }, { transform: 'scale(1.2) rotate(90deg)', opacity: 1 }, { transform: 'scale(0) rotate(180deg)', opacity: 0 }],
+          { duration: 800 + Math.random() * 400, delay: 100 + Math.random() * 900 }).textContent = '✦';
+      if (n === 5 || n === 9) shake(3, 220);   // the halfway and last-but-one stamps hit a bit harder
+    });
+    stLater(2700, () => {   // back into its tile
+      st.classList.add('out');
+      stImg.getAnimations().forEach(a => a.cancel());
+      stImg.animate([{ ...px(mid) }, { ...px(stBox(slot.querySelector('img'))) }], { duration: 420, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'forwards' });
+    });
+    stLater(3120, () => endStamp(true));
+  }
+  st.addEventListener('click', () => endStamp(true));
+  [...rwCard.children].slice(0, 9).forEach((slot, i) => {   // tapping a collected stamp plays its moment again
+    slot.style.cursor = 'pointer';
+    slot.addEventListener('click', () => { if (i < +bottles.value) playStamp(i + 1); });
+  });
   let lastBottles = +bottles.value;
-  bottles.addEventListener('change', () => {   // reaching 10 on the slider plays it
+  bottles.addEventListener('change', () => {   // a new stamp plays its moment; reaching 10 opens the loyalty card
     const n = +bottles.value;
-    if (n === 10 && lastBottles < 10) { showScreen('rewards'); playReveal(); }
+    if (n === 10 && lastBottles < 10) { endStamp(false); showScreen('rewards'); playReveal(); }
+    else if (n > lastBottles && n < 10) { showScreen('rewards'); playStamp(n); }
+    else if (n < lastBottles) endStamp(false);
     lastBottles = n;
   });
 
